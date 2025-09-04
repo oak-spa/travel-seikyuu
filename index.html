@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>旅費請求書</title>
+<!-- Tailwind CSS CDN（1ファイル完結のためCDN利用） -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- html2pdf（PDF出力） -->
+<script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js"></script>
+<style>
+  /* 印刷時の見栄え最適化 */
+  @media print {
+    .no-print { display: none !important; }
+    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+  /* 金額入力の見た目統一 */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type="number"] { -moz-appearance: textfield; }
+</style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+  <div class="max-w-5xl mx-auto p-6">
+    <!-- ヘッダー -->
+    <header class="flex items-center justify-between mb-6">
+      <h1 class="text-2xl md:text-3xl font-bold tracking-tight">旅費請求書</h1>
+      <button id="btnPdf" class="no-print inline-flex items-center gap-2 px-4 py-2 rounded-2xl shadow-sm bg-gray-900 text-white hover:bg-black transition">
+        PDF出力
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5v2zm7-18-5.5 5.5h3.5V15h4V7.5H17L12 2z"/></svg>
+      </button>
+    </header>
+
+    <!-- 入力カード -->
+    <div class="grid lg:grid-cols-3 gap-6">
+      <!-- 基本情報 -->
+      <section class="lg:col-span-2 bg-white rounded-2xl shadow p-5">
+        <h2 class="text-lg font-semibold mb-4">基本情報</h2>
+        <div class="grid md:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm text-gray-600 mb-1">申請者名</label>
+            <input id="applicant" type="text" class="w-full rounded-xl border-gray-300 focus:border-gray-900 focus:ring-gray-900" placeholder="例）山田 太郎">
+          </div>
+          <div>
+            <label class="block text-sm text-gray-600 mb-1">出張日</label>
+            <input id="date" type="date" class="w-full rounded-xl border-gray-300 focus:border-gray-900 focus:ring-gray-900">
+          </div>
+          <div>
+            <label class="block text-sm text-gray-600 mb-1">出発地</label>
+            <input id="from" type="text" class="w-full rounded-xl border-gray-300 focus:border-gray-900 focus:ring-gray-900" placeholder="例）本社">
+          </div>
+          <div>
+            <label class="block text-sm text-gray-600 mb-1">目的地</label>
+            <input id="to" type="text" class="w-full rounded-xl border-gray-300 focus:border-gray-900 focus:ring-gray-900" placeholder="例）東京営業所">
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <label class="block text-sm text-gray-600 mb-1">出張要件（任意）</label>
+          <textarea id="purpose" rows="3" class="w-full rounded-xl border-gray-300 focus:border-gray-900 focus:ring-gray-900" placeholder="出張の目的・要件を記載（任意）"></textarea>
+        </div>
+      </section>
+
+      <!-- 高速道路 -->
+      <section class="bg-white rounded-2xl shadow p-5">
+        <h2 class="text-lg font-semibold mb-4">高速道路情報（任意）</h2>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-sm text-gray-600 mb-1">乗り入れ料金所</label>
+            <input id="icEnter" type="text" class="w-full rounded-xl border-gray-300 focus:border-gray-900 focus:ring-gray-900" placeholder="例）札幌南IC">
+          </div>
+          <div>
+            <label class="block text-sm text-gray-600 mb-1">降りた料金所</label>
+            <input id="icExit" type="text" class="w-full rounded-xl border-gray-300 focus:border-gray-900 focus:ring-gray-900" placeholder="例）千歳IC">
+          </div>
+          <p class="text-xs text-gray-500">※料金所名の記録用。金額計算には含まれません。</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- 交通費計算 -->
+    <section class="mt-6 bg-white rounded-2xl shadow p-5">
+      <h2 class="text-lg font-semibold mb-4">交通費（距離 × 単価）</h2>
+      <div class="grid md:grid-cols-4 gap-4 items-end">
+        <div>
+          <label class="block text-sm text-gray-600 mb-1">片道の距離（km）</label>
+          <input id="distance" type="number" step="0.1" min="0" class="w-full rounded-xl border-gray-300 focus:border-gray-900 focus:ring-gray-900" placeholder="例）35.5">
+        </div>
+        <div>
+          <label class="block text-sm text-gray-600 mb-1">1kmあたり単価（円）</label>
+          <input id="rate" type="number" step="1" min="0" class="w-full rounded-xl border-gray-300 focus:border-gray-900 focus:ring-gray-900" placeholder="例）25">
+        </div>
+        <div class="flex items-center gap-3">
+          <input id="roundTrip" type="checkbox" class="h-5 w-5 rounded border-gray-300 text-gray-900 focus:ring-gray-900">
+          <label for="roundTrip" class="text-sm text-gray-700 select-none">往復（2倍）</label>
+        </div>
+        <div>
+          <label class="block text-sm text-gray-600 mb-1">自動計算された交通費</label>
+          <input id="transportCost" type="text" class="w-full rounded-xl border-gray-200 bg-gray-50" readonly value="¥0">
+        </div>
+      </div>
+    </section>
+
+    <!-- その他の要件＋金額（任意明細） -->
+    <section class="mt-6 bg-white rounded-2xl shadow p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-semibold">任意明細（要件＋金額）</h2>
+        <button id="addRow" class="no-print inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-gray-300 hover:border-gray-900 hover:text-gray-900 transition">
+          行を追加
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M11 11V6h2v5h5v2h-5v5h-2v-5H6v-2h5z"/></svg>
+        </button>
+      </div>
+
+      <div class="overflow-hidden rounded-xl border border-gray-200">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="text-left p-3 w-[55%]">要件・内容</th>
+              <th class="text-right p-3 w-[30%]">金額（円）</th>
+              <th class="text-right p-3 w-[15%] no-print">操作</th>
+            </tr>
+          </thead>
+          <tbody id="itemsBody" class="divide-y divide-gray-100">
+            <!-- 動的に行を追加 -->
+          </tbody>
+          <tfoot>
+            <tr class="bg-gray-50">
+              <td class="p-3 font-medium text-right">任意明細 小計</td>
+              <td class="p-3 text-right"><span id="itemsSubtotal">¥0</span></td>
+              <td class="p-3"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p class="text-xs text-gray-500 mt-2">※必要に応じて明細を追加してください（例：駐車場代、宿泊税、日当 等）。</p>
+    </section>
+
+    <!-- 合計表示 -->
+    <section class="mt-6">
+      <div class="bg-white rounded-2xl shadow p-5">
+        <div class="grid md:grid-cols-3 gap-4 items-end">
+          <div>
+            <label class="block text-sm text-gray-600 mb-1">交通費</label>
+            <div class="text-xl font-semibold" id="sumTransport">¥0</div>
+          </div>
+          <div>
+            <label class="block text-sm text-gray-600 mb-1">任意明細 小計</label>
+            <div class="text-xl font-semibold" id="sumItems">¥0</div>
+          </div>
+          <div>
+            <label class="block text-sm text-gray-600 mb-1">ご支出金額の合計</label>
+            <div class="text-2xl font-bold text-gray-900" id="grandTotal">¥0</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PDF対象領域（プレビュー） -->
+    <section id="pdfArea" class="mt-8 bg-white rounded-2xl shadow p-6">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-semibold">プレビュー（PDF出力対象）</h2>
+        <span class="text-xs text-gray-500">※画面上の入力内容から自動反映</span>
+      </div>
+      <div class="mt-4 space-y-2 text-sm">
+        <div class="grid md:grid-cols-2 gap-4">
+          <p><span class="text-gray-500">申請者名：</span><span id="vApplicant">—</span></p>
+          <p><span class="text-gray-500">出張日：</span><span id="vDate">—</span></p>
+          <p><span class="text-gray-500">出発地：</span><span id="vFrom">—</span></p>
+          <p><span class="text-gray-500">目的地：</span><span id="vTo">—</span></p>
+          <p><span class="text-gray-500">高速（乗り入れ）：</span><span id="vIcEnter">—</span></p>
+          <p><span class="text-gray-500">高速（降り）：</span><span id="vIcExit">—</span></p>
+        </div>
+        <div>
+          <p class="text-gray-500">出張要件：</p>
+          <p id="vPurpose" class="whitespace-pre-wrap">—</p>
+        </div>
+
+        <div class="mt-4">
+          <h3 class="font-semibold mb-2">計算結果</h3>
+          <div class="grid md:grid-cols-3 gap-4">
+            <div class="p-3 rounded-xl bg-gray-50">
+              <div class="text-xs text-gray-500">交通費</div>
+              <div id="vTransport" class="text-lg font-semibold">¥0</div>
+              <div id="vTransportDetail" class="text-xs text-gray-500 mt-1">距離 × 単価（往復なし）</div>
+            </div>
+            <div class="p-3 rounded-xl bg-gray-50">
+              <div class="text-xs text-gray-500">任意明細 小計</div>
+              <div id="vItems" class="text-lg font-semibold">¥0</div>
+            </div>
+            <div class="p-3 rounded-xl bg-gray-50">
+              <div class="text-xs text-gray-500">ご支出金額の合計</div>
+              <div id="vGrand" class="text-lg font-bold">¥0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <h3 class="font-semibold mb-2">任意明細</h3>
+          <div id="vItemsList" class="text-sm space-y-1">
+            <p class="text-gray-500">—</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-xs text-gray-400 mt-6 text-center">
+      © 2025 旅費請求書 — モダンUIデモ
+    </footer>
+  </div>
+
+<script>
+  // ユーティリティ
+  const yen = v => "¥" + (Math.round(Number(v) || 0)).toLocaleString();
+  const parseMoney = v => Number(String(v).replace(/[^\d.-]/g, '')) || 0;
+
+  // 要素取得
+  const $ = id => document.getElementById(id);
+
+  // 入力要素
+  const el = {
+    applicant: $('applicant'),
+    date: $('date'),
+    from: $('from'),
+    to: $('to'),
+    purpose: $('purpose'),
+    icEnter: $('icEnter'),
+    icExit: $('icExit'),
+    distance: $('distance'),
+    rate: $('rate'),
+    roundTrip: $('roundTrip'),
+    transportCost: $('transportCost'),
+    addRow: $('addRow'),
+    itemsBody: $('itemsBody'),
+    itemsSubtotal: $('itemsSubtotal'),
+    sumTransport: $('sumTransport'),
+    sumItems: $('sumItems'),
+    grandTotal: $('grandTotal'),
+    // プレビュー
+    vApplicant: $('vApplicant'),
+    vDate: $('vDate'),
+    vFrom: $('vFrom'),
+    vTo: $('vTo'),
+    vPurpose: $('vPurpose'),
+    vIcEnter: $('vIcEnter'),
+    vIcExit: $('vIcExit'),
+    vTransport: $('vTransport'),
+    vTransportDetail: $('vTransportDetail'),
+    vItems: $('vItems'),
+    vGrand: $('vGrand'),
+    vItemsList: $('vItemsList'),
+    btnPdf: $('btnPdf'),
+    pdfArea: $('pdfArea'),
+  };
+
+  // 明細行の追加
+  function addItemRow(text = '', amount = '') {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="p-3">
+        <input type="text" class="w-full rounded-lg border-gray-300 focus:border-gray-900 focus:ring-gray-900"
+               placeholder="例）駐車場代 / 日当 など" value="${text}">
+      </td>
+      <td class="p-3 text-right">
+        <input type="number" step="1" min="0" class="w-full text-right rounded-lg border-gray-300 focus:border-gray-900 focus:ring-gray-900"
+               placeholder="例）800" value="${amount}">
+      </td>
+      <td class="p-3 text-right no-print">
+        <button class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-gray-300 hover:border-red-500 hover:text-red-600 transition remove">
+          削除
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 7h12v2H6V7zm2 3h8l-1 9H9l-1-9zm3-8h2l1 2h5v2H5V4h5l1-2z"/></svg>
+        </button>
+      </td>
+    `;
+    el.itemsBody.appendChild(tr);
+    tr.querySelector('.remove').addEventListener('click', () => { tr.remove(); recalc(); });
+    // 入力変化で再計算
+    tr.querySelectorAll('input').forEach(i => i.addEventListener('input', recalc));
+  }
+
+  // 初期行を1つ
+  addItemRow();
+
+  // 交通費の計算
+  function calcTransport() {
+    const distance = Number(el.distance.value) || 0;
+    const rate = Number(el.rate.value) || 0;
+    const base = distance * rate;
+    const cost = el.roundTrip.checked ? base * 2 : base;
+    return Math.round(cost);
+  }
+
+  // 明細小計
+  function calcItemsSubtotal() {
+    let sum = 0;
+    [...el.itemsBody.querySelectorAll('tr')].forEach(tr => {
+      const amtEl = tr.querySelector('td:nth-child(2) input');
+      sum += Number(amtEl.value || 0);
+    });
+    return Math.round(sum);
+  }
+
+  // 再計算＆反映
+  function recalc() {
+    const t = calcTransport();
+    const s = calcItemsSubtotal();
+    const g = t + s;
+
+    el.transportCost.value = yen(t);
+    el.itemsSubtotal.textContent = yen(s);
+
+    el.sumTransport.textContent = yen(t);
+    el.sumItems.textContent = yen(s);
+    el.grandTotal.textContent = yen(g);
+
+    // プレビュー反映
+    el.vApplicant.textContent = el.applicant.value || '—';
+    el.vDate.textContent = el.date.value || '—';
+    el.vFrom.textContent = el.from.value || '—';
+    el.vTo.textContent = el.to.value || '—';
+    el.vPurpose.textContent = el.purpose.value || '—';
+    el.vIcEnter.textContent = el.icEnter.value || '—';
+    el.vIcExit.textContent = el.icExit.value || '—';
+    el.vTransport.textContent = yen(t);
+    el.vTransportDetail.textContent =
+      `距離 ${el.distance.value || 0}km × 単価 ${yen(el.rate.value || 0)}${el.roundTrip.checked ? ' × 往復' : ''}`;
+    el.vItems.textContent = yen(s);
+    el.vGrand.textContent = yen(g);
+
+    // 明細リスト（プレビュー）
+    const rows = [...el.itemsBody.querySelectorAll('tr')];
+    el.vItemsList.innerHTML = '';
+    if (rows.length === 0) {
+      el.vItemsList.innerHTML = '<p class="text-gray-500">—</p>';
+    } else {
+      rows.forEach(tr => {
+        const title = tr.querySelector('td:first-child input').value || '（無題）';
+        const amt = tr.querySelector('td:nth-child(2) input').value || 0;
+        const p = document.createElement('p');
+        p.textContent = `${title}：${yen(amt)}`;
+        el.vItemsList.appendChild(p);
+      });
+    }
+  }
+
+  // 監視
+  [
+    el.applicant, el.date, el.from, el.to, el.purpose, el.icEnter, el.icExit,
+    el.distance, el.rate, el.roundTrip
+  ].forEach(node => node.addEventListener('input', recalc));
+
+  el.addRow.addEventListener('click', () => addItemRow());
+
+  // PDF出力
+  el.btnPdf.addEventListener('click', () => {
+    // PDF生成前に最新値へ
+    recalc();
+
+    const fileName = `旅費請求書_${(el.applicant.value || '無記名')}.pdf`;
+    const opt = {
+      margin:       [10, 10, 10, 10],
+      filename:     fileName,
+      image:        { type: 'jpeg', quality: 0.98 },
+      html2canvas:  { scale: 2, useCORS: true, letterRendering: true },
+      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+    html2pdf().set(opt).from(el.pdfArea).save();
+  });
+
+  // 初回計算
+  recalc();
+</script>
+</body>
+</html>
